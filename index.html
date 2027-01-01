@@ -1,234 +1,33 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="ru">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Банан Кейс</title>
-<script src="https://telegram.org/js/telegram-web-app.js"></script>
-<style>
-  *{box-sizing:border-box}
-  body{margin:0;background:#14211b;color:#f3f0df;font:16px/1.4 system-ui,sans-serif;padding-bottom:84px}
-  main{max-width:480px;margin:auto;padding:16px}
-  header{display:flex;justify-content:space-between;align-items:center;max-width:480px;margin:auto;padding:14px 16px 0}
-  header b{font-size:20px}
-  #bal{background:#22382d;border-radius:20px;padding:6px 14px;font-weight:700}
-  h2{margin:8px 0 4px;font-size:22px} p{margin:0 0 14px;color:#b3c2b5}
-  button{font:inherit;font-weight:700;border:0;border-radius:14px;padding:14px;cursor:pointer;color:#1c1a08;background:#ffd23f;width:100%}
-  button:disabled{opacity:.45;cursor:default}
-  section{display:none} section.on{display:block}
-  .cases{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:14px}
-  .cases button,.items button{background:#22382d;color:inherit;border:2px solid transparent}
-  .cases button.sel,.items button.sel{border-color:#ffd23f}
-  .cases span,.items span{display:block;font-size:34px}
-  .strip{position:relative;overflow:hidden;height:104px;background:#0d1712;border-radius:14px;margin-bottom:14px}
-  .strip::after{content:"";position:absolute;left:50%;top:0;bottom:0;width:3px;margin-left:-1px;background:#ffd23f}
-  #reel{display:flex;position:absolute;left:0;top:7px}
-  .cell{width:90px;height:90px;flex:none;text-align:center;font-size:40px;padding-top:8px;border-bottom:4px solid var(--c)}
-  .cell small,.items small{display:block;font-size:13px}
-  .msg{min-height:26px;margin:12px 0;text-align:center;font-weight:700}
-  .items{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:12px}
-  .items button{padding:8px 2px}
-  .row{display:flex;gap:8px;margin-bottom:12px} .row button{background:#22382d;color:inherit;padding:10px}
-  .row button.sel{background:#ff7a59;color:#200}
-  .track{height:26px;border-radius:13px;background:#0d1712;position:relative;overflow:hidden}
-  #zone{height:100%;background:#4fbf74}
-  #pin{position:absolute;top:0;bottom:0;left:0;width:4px;background:#fff}
-  #sky{height:220px;border-radius:14px;background:#0d1712;position:relative;overflow:hidden;margin-bottom:12px}
-  #mult{position:absolute;inset:0;display:grid;place-items:center;font-size:48px;font-weight:800}
-  #ship{position:absolute;left:10px;bottom:10px;font-size:38px}
-  nav{position:fixed;left:0;right:0;bottom:0;background:#0d1712;display:flex;padding:8px 8px calc(8px + env(safe-area-inset-bottom))}
-  nav button{background:none;color:#b3c2b5;padding:10px 4px;font-size:14px} nav button.sel{color:#ffd23f}
-  .note{font-size:13px;text-align:center;margin-top:16px}
-</style>
-</head>
-<body>
-<header><b>🍌 Банан Кейс</b><span id="bal"></span></header>
-<main>
-  <section id="cases" class="on">
-    <h2>Кейсы</h2><p>Выберите кейс и крутите.</p>
-    <div class="cases" id="caseList"></div>
-    <div class="strip"><div id="reel"></div></div>
-    <button id="open"></button><div class="msg" id="caseMsg"></div>
-    <p id="odds" class="note"></p>
-  </section>
-  <section id="upg">
-    <h2>Апгрейд</h2><p>Поставьте предмет и попробуйте умножить его цену.</p>
-    <div class="items" id="inv"></div>
-    <div class="row" id="mults"></div>
-    <div class="track"><div id="zone"></div><div id="pin"></div></div>
-    <div class="msg" id="upgMsg"></div>
-    <button id="doUpg">Апгрейд</button>
-    <button id="sell" style="margin-top:8px;background:#22382d;color:inherit">Продать предмет</button>
-  </section>
-  <section id="rocket">
-    <h2>Ракета</h2><p>Заберите монеты до взрыва.</p>
-    <div id="sky"><div id="ship">🚀</div><div id="mult">x1.00</div></div>
-    <div class="row" id="bets"></div>
-    <button id="fly">Запустить</button><div class="msg" id="rocketMsg"></div>
-  </section>
-  <button id="bonus" style="background:#22382d;color:inherit">🎁 Бонус: +500 монет</button>
-  <p class="note">Монеты игровые: их нельзя купить, вывести или обменять на деньги.</p>
-</main>
-<nav id="nav"></nav>
-<script>
-const $ = id => document.getElementById(id);
-const tg = window.Telegram && window.Telegram.WebApp;
-if (tg) { tg.ready(); tg.expand(); }
-
-// ===== НАСТРОЙКИ: меняйте здесь =====
-// предмет: [картинка, цена, цвет]
-const ITEMS = [["🍌",20,"#8a9"],["🥥",60,"#8a9"],["🧢",120,"#5aa9ff"],["🎧",300,"#5aa9ff"],
-               ["🛹",700,"#c77dff"],["🎮",1500,"#c77dff"],["👑",5000,"#ffd23f"],["💎",15000,"#ff5a5a"]];
-// шансы: [номер предмета, процент], в сумме 100
-const CASES = [
-  {name:"Джунгли", icon:"📦", price:100,  odds:[[0,35],[1,30],[2,20],[3,12],[4,3]]},
-  {name:"Улица",   icon:"🎒", price:500,  odds:[[2,35],[3,35],[4,20],[5,9],[6,1]]},
-  {name:"Король",  icon:"🏆", price:2000, odds:[[3,25],[4,30],[5,33],[6,10],[7,2]]}
-];
-const START = 1000, BONUS = 500, BONUS_WAIT = 60000;
-// ====================================
-
-let s = {coins: START, inv: [], bonusAt: 0};
-try { s = Object.assign(s, JSON.parse(localStorage.getItem("bananaCase") || "{}")); } catch (e) {}
-const save = () => { try { localStorage.setItem("bananaCase", JSON.stringify(s)); } catch (e) {} draw(); };
-
-let cur = 0, picked = -1, mul = 2, bet = 100, busy = false, flight = null;
-
-function draw(){
-  $("bal").textContent = s.coins.toLocaleString("ru") + " 🪙";
-  const c = CASES[cur];
-  $("open").textContent = "Открыть за " + c.price + " 🪙";
-  $("open").disabled = busy || s.coins < c.price;
-  $("odds").textContent = "Шансы: " + c.odds.map(([i, p]) => ITEMS[i][0] + " " + p + "%").join("  ");
-  [...$("caseList").children].forEach((b, i) => b.className = i === cur ? "sel" : "");
-  $("inv").replaceChildren(...s.inv.map((v, i) => {
-    const b = document.createElement("button");
-    b.innerHTML = "<span>" + ITEMS[v.i][0] + "</span><small>" + v.price + "</small>";
-    b.className = i === picked ? "sel" : "";
-    b.onclick = () => { if (!busy) { picked = i; draw(); } };
-    return b;
-  }));
-  if (!s.inv.length) $("inv").textContent = "Пусто. Откройте кейс.";
-  $("doUpg").disabled = $("sell").disabled = busy || picked < 0;
-  $("zone").style.width = 95 / mul + "%";
-  [...$("mults").children].forEach(b => b.className = +b.dataset.v === mul ? "sel" : "");
-  [...$("bets").children].forEach(b => b.className = +b.dataset.v === bet ? "sel" : "");
-  if (!flight) $("fly").disabled = busy || s.coins < bet;
-  const left = Math.ceil((s.bonusAt + BONUS_WAIT - Date.now()) / 1000);
-  $("bonus").disabled = left > 0;
-  $("bonus").textContent = left > 0 ? "🎁 Бонус через " + left + " с" : "🎁 Бонус: +" + BONUS + " монет";
-}
-function roll(odds){
-  let r = Math.random() * 100;
-  for (const [i, p] of odds) if ((r -= p) < 0) return i;
-  return odds[0][0];
-}
-function buzz(ok){ try { tg.HapticFeedback.notificationOccurred(ok ? "success" : "error"); } catch (e) {} }
-
-// Кейсы
-CASES.forEach((c, i) => {
-  const b = document.createElement("button");
-  b.innerHTML = "<span>" + c.icon + "</span>" + c.name;
-  b.onclick = () => { if (!busy) { cur = i; draw(); } };
-  $("caseList").append(b);
-});
-$("open").onclick = () => {
-  const c = CASES[cur];
-  if (busy || s.coins < c.price) return;
-  const win = roll(c.odds);
-  busy = true; s.coins -= c.price; s.inv.unshift({i: win, price: ITEMS[win][1]}); picked = -1; save();
-  $("caseMsg").textContent = "";
-  const reel = $("reel");
-  reel.innerHTML = Array.from({length: 40}, (_, n) => {
-    const it = ITEMS[n === 34 ? win : roll(c.odds)];
-    return '<div class="cell" style="--c:' + it[2] + '">' + it[0] + "<small>" + it[1] + "</small></div>";
-  }).join("");
-  const x = 34 * 90 + 45 - reel.parentNode.clientWidth / 2 + (Math.random() - .5) * 60;
-  reel.animate([{transform: "translateX(0)"}, {transform: "translateX(" + -x + "px)"}],
-    {duration: 4000, easing: "cubic-bezier(.1,.7,.1,1)", fill: "forwards"}).onfinish = () => {
-      busy = false; buzz(true);
-      $("caseMsg").textContent = "Выпало: " + ITEMS[win][0] + " за " + ITEMS[win][1];
-      draw();
-    };
-};
-
-// Апгрейд
-[1.5, 2, 5, 10].forEach(v => {
-  const b = document.createElement("button");
-  b.dataset.v = v; b.textContent = "x" + v;
-  b.onclick = () => { if (!busy) { mul = v; draw(); } };
-  $("mults").append(b);
-});
-$("doUpg").onclick = () => {
-  if (busy || picked < 0) return;
-  const chance = 95 / mul, r = Math.random() * 100, ok = r < chance, it = s.inv[picked];
-  if (ok) it.price = Math.round(it.price * mul); else s.inv.splice(picked, 1);
-  try { localStorage.setItem("bananaCase", JSON.stringify(s)); } catch (e) {}
-  busy = true; $("upgMsg").textContent = "Шанс " + chance.toFixed(1) + "%";
-  $("doUpg").disabled = $("sell").disabled = true;
-  $("pin").animate([{left: "0%"}, {left: "98%"}, {left: "0%"}, {left: Math.min(r, 99) + "%"}],
-    {duration: 2200, easing: "ease-out", fill: "forwards"}).onfinish = () => {
-      busy = false; buzz(ok); if (!ok) picked = -1;
-      $("upgMsg").textContent = ok ? "Есть! Теперь цена " + it.price : "Сгорело 🔥";
-      draw();
-    };
-};
-$("sell").onclick = () => {
-  if (busy || picked < 0) return;
-  s.coins += s.inv.splice(picked, 1)[0].price; picked = -1; save();
-};
-
-// Ракета
-[50, 100, 500, 1000].forEach(v => {
-  const b = document.createElement("button");
-  b.dataset.v = v; b.textContent = v;
-  b.onclick = () => { if (!flight) { bet = v; draw(); } };
-  $("bets").append(b);
-});
-$("fly").onclick = () => {
-  if (flight) {
-    const m = Math.exp((performance.now() - flight.t) / 6000);
-    if (m >= flight.crash) return;
-    const won = Math.floor(flight.bet * m);
-    s.coins += won; finish("Забрали " + won + " 🪙", true, m); return;
-  }
-  if (busy || s.coins < bet) return;
-  s.coins -= bet; busy = true;
-  flight = {t: performance.now(), bet, crash: Math.max(1, .95 / (1 - Math.random()))};
-  $("rocketMsg").textContent = ""; $("ship").textContent = "🚀"; save();
-  $("fly").textContent = "Забрать"; requestAnimationFrame(tick);
-};
-function tick(now){
-  if (!flight) return;
-  const m = Math.exp(Math.max(0, now - flight.t) / 6000);
-  if (m >= flight.crash) { const c = flight.crash; $("ship").textContent = "💥"; finish("Взрыв!", false, c); return; }
-  const k = 1 - 1 / m;
-  $("mult").textContent = "x" + m.toFixed(2);
-  $("ship").style.transform = "translate(" + k * ($("sky").clientWidth - 70) + "px," + -k * 150 + "px)";
-  requestAnimationFrame(tick);
-}
-function finish(text, ok, m){
-  flight = null; busy = false; buzz(ok);
-  $("mult").textContent = "x" + m.toFixed(2);
-  $("rocketMsg").textContent = text; $("fly").textContent = "Запустить"; save();
-}
-
-// Бонус и вкладки
-$("bonus").onclick = () => {
-  if (Date.now() < s.bonusAt + BONUS_WAIT) return;
-  s.coins += BONUS; s.bonusAt = Date.now(); save();
-};
-[["cases","📦 Кейсы"],["upg","⬆️ Апгрейд"],["rocket","🚀 Ракета"]].forEach(([id, t], n) => {
-  const b = document.createElement("button");
-  b.textContent = t; b.className = n ? "" : "sel";
-  b.onclick = () => {
-    document.querySelectorAll("section").forEach(x => x.className = x.id === id ? "on" : "");
-    [...$("nav").children].forEach(x => x.className = x === b ? "sel" : "");
-  };
-  $("nav").append(b);
-});
-setInterval(() => { if (!busy) draw(); }, 1000);
-draw();
-</script>
-</body>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>GRANYX</title>
+    <meta name="claude:search" content="GRANYX: игровая платформа на демо-очках, игры в стиле онлайн-казино без реальных денег. Crash, Mines, Wheel, открытие кейсов с самоцветами и Coinflip, личный кабинет, статистика и достижения. Тёмный интерфейс с изумрудными и кислотно-зелёными гранями." />
+    <meta name="description" content="Пять игр на демо-очки: Crash, Mines, Wheel, кейсы и Coinflip. Без реальных ставок и выплат." />
+    <meta name="theme-color" content="#050706" />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <link rel="apple-touch-icon" href="./icon-180.png" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <script type="module" crossorigin src="./assets/index-BgoBho2G.js"></script>
+    <link rel="modulepreload" crossorigin href="./assets/rolldown-runtime-Dl_DZoUm.js">
+    <link rel="modulepreload" crossorigin href="./assets/react-CopupJ1v.js">
+    <link rel="modulepreload" crossorigin href="./assets/motion-BZwsdD6B.js">
+    <link rel="modulepreload" crossorigin href="./assets/ui-FQWNDGon.js">
+    <link rel="modulepreload" crossorigin href="./assets/trending-up-BGUjPcll.js">
+    <link rel="modulepreload" crossorigin href="./assets/settings-CbyWn9g_.js">
+    <link rel="modulepreload" crossorigin href="./assets/circle-check-CR_4XpVt.js">
+    <link rel="modulepreload" crossorigin href="./assets/hooks-DpGeLDiR.js">
+    <link rel="modulepreload" crossorigin href="./assets/LitGem-BwiYoGCr.js">
+    <link rel="modulepreload" crossorigin href="./assets/GameCard-CYSDFZx7.js">
+    <link rel="modulepreload" crossorigin href="./assets/GameShell-B9alrzbJ.js">
+    <link rel="modulepreload" crossorigin href="./assets/CaseArt-Dti3qv9a.js">
+    <link rel="modulepreload" crossorigin href="./assets/Home-88YL3wZ2.js">
+    <link rel="modulepreload" crossorigin href="./assets/Brand-CAhtjfMn.js">
+    <link rel="stylesheet" crossorigin href="./assets/index-D0d3RxYS.css">
+  </head>
+  <body>
+    <div id="root"></div>
+  </body>
 </html>
